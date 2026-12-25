@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skyline Flyer</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Widgets/widgets.css">
+<style>
+html,body,#view{margin:0;width:100%;height:100%;overflow:hidden;touch-action:none;font:16px system-ui,sans-serif}
+#start,#hud,button{position:fixed;z-index:2;background:#fff;color:#10243a;border:2px solid #10243a;border-radius:8px;padding:10px}
+#start{top:25%;left:20px;right:20px}#start input,#start select{width:100%;box-sizing:border-box;margin:6px 0;font:inherit;padding:8px}
+#hud{top:10px;left:10px}button{font:inherit;min-width:90px;min-height:48px}
+.spd{bottom:50px}#slow{left:10px}#fast{right:10px}
+</style></head><body>
+<div id="view"></div>
+<div id="hud">Drag to steer. Drag down to climb.</div>
+<div id="start">
+ <input id="key" placeholder="Paste your Cesium ion token">
+ <select id="city">
+  <option value="101.712,3.135">Kuala Lumpur</option>
+  <option value="-74.015,40.69">New York</option>
+  <option value="55.27,25.18">Dubai</option>
+  <option value="139.75,35.65">Tokyo</option>
+  <option value="-119.60,37.72">Yosemite forest</option>
+ </select>
+ <button id="go">Start flying</button>
+</div>
+<button class="spd" id="slow">Slower</button><button class="spd" id="fast">Faster</button>
+<script>window.CESIUM_BASE_URL='https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/'</script>
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Cesium.js"></script>
+<script>
+const $=id=>document.getElementById(id),C=Cesium;
+try{$('key').value=localStorage.getItem('gkey')||''}catch(e){}
+let viewer;
+$('go').onclick=async()=>{
+ const key=$('key').value.trim();if(!key)return;
+ $('go').disabled=true;
+ try{
+  if(!viewer)viewer=new C.Viewer('view',{globe:false,baseLayer:false,animation:false,timeline:false,geocoder:false,baseLayerPicker:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false});
+  viewer.scene.skyAtmosphere.show=true;
+  viewer.scene.screenSpaceCameraController.enableInputs=false;
+  const tiles=(C.Ion.defaultAccessToken=key,await C.Cesium3DTileset.fromIonAssetId(2275207,{showCreditsOnScreen:true}));
+  viewer.scene.primitives.add(tiles);
+  try{localStorage.setItem('gkey',key)}catch(e){}
+  $('start').hidden=true;fly($('city').value.split(',').map(Number));
+ }catch(e){$('hud').textContent='Could not load Google scenery. Check your token and that Google Photorealistic 3D Tiles is in your assets.';$('go').disabled=false}
+};
+let speed=80,sx=0,sy=0,id=null,ox,oy;
+$('view').addEventListener('pointerdown',e=>{id=e.pointerId;ox=e.clientX;oy=e.clientY});
+addEventListener('pointermove',e=>{if(e.pointerId!==id)return;sx=Math.max(-1,Math.min(1,(e.clientX-ox)/80));sy=Math.max(-1,Math.min(1,(e.clientY-oy)/80))});
+const up=e=>{if(e.pointerId===id){id=null;sx=sy=0}};addEventListener('pointerup',up);addEventListener('pointercancel',up);
+$('fast').onclick=()=>speed=Math.min(250,speed+30);
+$('slow').onclick=()=>speed=Math.max(20,speed-30);
+function fly([lon,lat]){
+ let h=600,head=0,pitch=0,roll=0,last=performance.now();
+ function step(t){
+  const dt=Math.min(Math.max(t-last,0)/1000,.05);last=t;
+  head+=sx*.9*dt;roll+=(sx*.5-roll)*4*dt;pitch+=(sy*.5-pitch)*3*dt;
+  const d=speed*dt*Math.cos(pitch);
+  lat+=d*Math.cos(head)/111320;
+  lon+=d*Math.sin(head)/(111320*Math.cos(lat*Math.PI/180));
+  h+=speed*dt*Math.sin(pitch);
+  const ground=viewer.scene.sampleHeight(C.Cartographic.fromDegrees(lon,lat));
+  if(ground!==undefined&&h<ground+10)h=ground+10;
+  viewer.camera.setView({destination:C.Cartesian3.fromDegrees(lon,lat,h),orientation:{heading:head,pitch,roll}});
+  $('hud').textContent='Speed '+speed+' m/s';
+  requestAnimationFrame(step)}
+ requestAnimationFrame(step)}
+</script></body></html>

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Skyline Flyer</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Widgets/widgets.css">
+<style>
+html,body,#view{margin:0;width:100%;height:100%;overflow:hidden;touch-action:none;font:16px system-ui,sans-serif}
+#start,#hud,button{position:fixed;z-index:2;background:#fff;color:#10243a;border:2px solid #10243a;border-radius:8px;padding:10px}
+#start{top:50%;left:50%;transform:translate(-50%,-50%);width:min(88vw,420px);box-sizing:border-box;display:flex;flex-direction:column;gap:12px;padding:18px}
+#start[hidden]{display:none}
+#start select{width:100%;box-sizing:border-box;font:inherit;padding:12px;border:1px solid #aaa;border-radius:8px}
+#start button{position:static;width:100%;background:#10243a;color:white;box-sizing:border-box}
+#hud{top:calc(10px + env(safe-area-inset-top));right:10px;left:auto;font-size:13px;pointer-events:none}
+.spd{bottom:calc(20px + env(safe-area-inset-bottom));font-size:14px;min-width:76px}
+.cesium-viewer-bottom{bottom:calc(80px + env(safe-area-inset-bottom))!important}
+#status{font-size:13px;color:#a33;margin:0;white-space:normal}
+#status:empty{display:none}
+#hud{top:10px;left:10px}button{font:inherit;min-width:90px;min-height:48px}
+.spd{bottom:50px}#slow{left:10px}#fast{right:10px}
+</style></head><body>
+<div id="view"></div>
+<div id="hud">Drag to steer. Drag down to climb.</div>
+<div id="start">
+ <strong>SKYLINE FLYER</strong>\n <span>Choose your destination</span>
+ <select id="city">
+  <option value="101.712,3.135">Kuala Lumpur</option>
+  <option value="-74.015,40.69">New York</option>
+  <option value="55.27,25.18">Dubai</option>
+  <option value="139.75,35.65">Tokyo</option>
+  <option value="-119.60,37.72">Yosemite forest</option>
+ </select>
+ <button id="go">Start flying</button>\n <p id="status" role="status"></p>
+</div>
+<button class="spd" id="slow">Slower</button><button class="spd" id="fast">Faster</button>
+<script>window.CESIUM_BASE_URL='https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/'</script>
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Cesium.js"></script>
+<script>
+const $=id=>document.getElementById(id),C=Cesium;
+// Insert your dedicated, restricted public Cesium token between the quotes.
+// Never use a token with write or account-management permissions.
+const PUBLIC_CESIUM_TOKEN = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJub25jZSI6IkhhQ1ZmUExKbF9KR2tUSUQiLCJqdGkiOiIzN2RhZmE1Ny1jMWNmLTQ5ZjItYmM1NS0zYjUyYWUxMTRlMWQiLCJpZCI6NTc0OTY3LCJzdWIiOiJhemVybG9vbXBhIiwiaXNzIjoiaHR0cHM6Ly9hcGkuY2VzaXVtLmNvbSIsImF1ZCI6IlNreWxpbmUgRmx5ZXIiLCJpYXQiOjE3OTgyMTIyNTN9.seTt1P-pwkrzv7kJ9YJJklU31AdLPMeZjx4WesOlDX0";
+C.Ion.defaultAccessToken = PUBLIC_CESIUM_TOKEN;
+let viewer;
+$('go').onclick=async()=>{
+ const key=PUBLIC_CESIUM_TOKEN;
+ if(!key || key==="PASTE_RESTRICTED_CESIUM_TOKEN_HERE"){
+  $('status').textContent='Game setup is not complete. Please try again later.';return;
+ }
+ $('status').textContent='Loading 3D scenery…';
+ $('go').disabled=true;
+ try{
+  if(!viewer)viewer=new C.Viewer('view',{globe:false,baseLayer:false,animation:false,timeline:false,geocoder:false,baseLayerPicker:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false});
+  viewer.scene.skyAtmosphere.show=true;
+  viewer.scene.screenSpaceCameraController.enableInputs=false;
+  const tiles=await C.Cesium3DTileset.fromIonAssetId(2275207,{showCreditsOnScreen:true});
+  viewer.scene.primitives.add(tiles);
+  $('status').textContent='';
+  $('start').hidden=true;fly($('city').value.split(',').map(Number));
+ }catch(e){$('status').textContent='Could not load 3D scenery. Check the token permissions and try again.';$('go').disabled=false;console.error(e)}
+};
+let speed=80,sx=0,sy=0,id=null,ox,oy;
+$('view').addEventListener('pointerdown',e=>{id=e.pointerId;ox=e.clientX;oy=e.clientY});
+addEventListener('pointermove',e=>{if(e.pointerId!==id)return;sx=Math.max(-1,Math.min(1,(e.clientX-ox)/80));sy=Math.max(-1,Math.min(1,(e.clientY-oy)/80))});
+const up=e=>{if(e.pointerId===id){id=null;sx=sy=0}};addEventListener('pointerup',up);addEventListener('pointercancel',up);
+$('fast').onclick=()=>speed=Math.min(250,speed+30);
+$('slow').onclick=()=>speed=Math.max(20,speed-30);
+function fly([lon,lat]){
+ let h=600,head=0,pitch=0,roll=0,last=performance.now();
+ function step(t){
+  const dt=Math.min(Math.max(t-last,0)/1000,.05);last=t;
+  head+=sx*.9*dt;roll+=(sx*.5-roll)*4*dt;pitch+=(sy*.5-pitch)*3*dt;
+  const d=speed*dt*Math.cos(pitch);
+  lat+=d*Math.cos(head)/111320;
+  lon+=d*Math.sin(head)/(111320*Math.cos(lat*Math.PI/180));
+  h+=speed*dt*Math.sin(pitch);
+  const ground=viewer.scene.sampleHeight(C.Cartographic.fromDegrees(lon,lat));
+  if(ground!==undefined&&h<ground+10)h=ground+10;
+  viewer.camera.setView({destination:C.Cartesian3.fromDegrees(lon,lat,h),orientation:{heading:head,pitch,roll}});
+  $('hud').textContent='Speed '+speed+' m/s';
+  requestAnimationFrame(step)}
+ requestAnimationFrame(step)}
+</script></body></html>
